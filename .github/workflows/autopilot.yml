@@ -1,0 +1,60 @@
+# Runs your automations on GitHub's servers for free. No computer has to stay on.
+# 1. Add the secrets your config uses under Settings > Secrets and variables > Actions.
+# 2. Set CONFIG below and press "Run workflow" once to test.
+# 3. When it works, uncomment the two schedule lines.
+name: autopilot
+
+on:
+  workflow_dispatch:            # "Run workflow" button for manual runs
+  # schedule:
+  #   - cron: "17 */3 * * *"   # every 3 hours (UTC). Use crontab.guru to build your own.
+
+env:
+  CONFIG: examples/price-watch.yml
+
+jobs:
+  run:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v6
+
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.12"
+          cache: pip
+
+      - run: pip install ".[sheets]"
+
+      # The state database remembers what was already seen, so you only get alerts for real changes.
+      - name: Restore state
+        uses: actions/cache/restore@v4
+        with:
+          path: .autopilot
+          key: autopilot-state-${{ github.run_id }}
+          restore-keys: autopilot-state-
+
+      - name: Run automations
+        env:
+          TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+          TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
+          SMTP_USER: ${{ secrets.SMTP_USER }}
+          SMTP_PASSWORD: ${{ secrets.SMTP_PASSWORD }}
+          REPORT_TO: ${{ secrets.REPORT_TO }}
+          SHEET_ID: ${{ secrets.SHEET_ID }}
+          GOOGLE_SERVICE_ACCOUNT_JSON: ${{ secrets.GOOGLE_SERVICE_ACCOUNT_JSON }}
+        run: autopilot run "$CONFIG"
+
+      - name: Save state
+        if: always()
+        uses: actions/cache/save@v4
+        with:
+          path: .autopilot
+          key: autopilot-state-${{ github.run_id }}
+
+      - name: Upload outputs
+        if: always()
+        uses: actions/upload-artifact@v6
+        with:
+          name: outputs
+          path: output/
+          if-no-files-found: ignore
