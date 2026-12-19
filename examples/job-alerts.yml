@@ -1,0 +1,23 @@
+# Checks a remote jobs RSS feed and pings you on Telegram only for new Python roles.
+
+jobs:
+  - name: python-remote-jobs
+    source:
+      type: rss
+      url: https://weworkremotely.com/categories/remote-programming-jobs.rss
+      limit: 100
+
+    transforms:
+      - type: filter
+        where:
+          - {field: title, op: matches, value: "python|django|fastapi"}
+      - type: diff
+        key: id
+        emit: new
+
+    sinks:
+      - type: telegram
+        token: ${TELEGRAM_BOT_TOKEN}
+        chat_id: ${TELEGRAM_CHAT_ID}
+        header: "{count} new Python job(s)"
+        template: "{title}\n{link}"

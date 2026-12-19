@@ -1,0 +1,36 @@
+# Daily market snapshot: appends prices to a Google Sheet and emails a short summary.
+# Uses the free public CoinGecko API.
+
+jobs:
+  - name: daily-crypto-report
+    source:
+      type: http_json
+      url: https://api.coingecko.com/api/v3/coins/markets
+      params:
+        vs_currency: usd
+        ids: bitcoin,ethereum,solana
+      fields:
+        name: name
+        symbol: symbol
+        price: current_price
+        change_24h: price_change_percentage_24h
+
+    transforms:
+      - type: sort
+        by: change_24h
+        desc: true
+
+    sinks:
+      - type: sheets
+        spreadsheet_id: ${SHEET_ID}
+        worksheet: Prices
+        columns: [collected_at, name, symbol, price, change_24h]
+      - type: email
+        smtp_host: smtp.gmail.com
+        smtp_port: 587
+        username: ${SMTP_USER}
+        password: ${SMTP_PASSWORD}
+        to: ${REPORT_TO}
+        subject: "Crypto report {date}"
+        header: "Market snapshot {date} {time}"
+        template: "{name} ({symbol}): {price} USD  {change_24h}% 24h"   # note: ${...} is reserved for env vars

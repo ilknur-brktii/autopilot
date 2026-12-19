@@ -1,0 +1,37 @@
+# Watches a product listing and sends a Telegram alert when a price drops or a new product appears.
+# books.toscrape.com is a sandbox site built for scraping practice, so it is safe to try.
+# Swap in any store you are allowed to monitor and adjust the CSS selectors.
+
+defaults:
+  respect_robots: true
+
+jobs:
+  - name: book-price-watch
+    source:
+      type: html
+      url: https://books.toscrape.com/catalogue/category/books/travel_2/index.html
+      items: article.product_pod
+      fields:
+        title: h3 a@title
+        price: .price_color
+        link: h3 a@href
+        stock: .availability
+
+    transforms:
+      - type: parse_number
+        fields: [price]
+      - type: diff
+        key: link
+        watch: [price]
+      - type: filter          # alert on new items, or on price drops only
+        where:
+          - {field: price, op: lt, value: 60}
+
+    sinks:
+      - type: telegram
+        token: ${TELEGRAM_BOT_TOKEN}
+        chat_id: ${TELEGRAM_CHAT_ID}
+        header: "Price watch: {new_count} new, {changed_count} changed"
+        template: "{title}\n  {previous_price} -> {price}\n  {link}"
+      - type: csv
+        path: output/price-history.csv
